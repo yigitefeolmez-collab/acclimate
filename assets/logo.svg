@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <radialGradient id="bgGlow" cx="50%" cy="44%" r="55%">
+      <stop offset="0%" stop-color="#142C4F" />
+      <stop offset="55%" stop-color="#0B1528" />
+      <stop offset="100%" stop-color="#080E1A" />
+    </radialGradient>
+    <linearGradient id="peakSunlit" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F8FAFC" />
+      <stop offset="45%" stop-color="#7DD3FC" />
+      <stop offset="100%" stop-color="#0284C7" />
+    </linearGradient>
+    <linearGradient id="peakShadow" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1E4068" />
+      <stop offset="100%" stop-color="#0B192E" />
+    </linearGradient>
+    <linearGradient id="leftRidge" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38BDF8" />
+      <stop offset="100%" stop-color="#0E3052" />
+    </linearGradient>
+    <linearGradient id="pulseGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.2" />
+      <stop offset="25%" stop-color="#10B981" />
+      <stop offset="75%" stop-color="#34D399" />
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0.2" />
+    </linearGradient>
+    <filter id="emeraldGlow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="8" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+    <filter id="softGlow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="16" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- Deep Alpine Navy Background -->
+  <rect width="1024" height="1024" fill="url(#bgGlow)" />
+
+  <!-- Topographic Altitude Contour Rings (Safe Zone Centered) -->
+  <circle cx="512" cy="512" r="348" fill="none" stroke="#38BDF8" stroke-opacity="0.09" stroke-width="2" />
+  <circle cx="512" cy="512" r="296" fill="none" stroke="#38BDF8" stroke-opacity="0.14" stroke-width="2" stroke-dasharray="10 10" />
+  <circle cx="512" cy="512" r="244" fill="none" stroke="#10B981" stroke-opacity="0.10" stroke-width="1.5" />
+
+  <!-- Subtle Summit Halo -->
+  <circle cx="512" cy="285" r="72" fill="#38BDF8" fill-opacity="0.09" filter="url(#softGlow)" />
+
+  <!-- Left Secondary Shoulder Peak -->
+  <polygon points="222,630 356,418 468,630" fill="url(#leftRidge)" opacity="0.88" />
+  <polygon points="356,418 468,630 374,630" fill="#0B1A30" opacity="0.72" />
+
+  <!-- Right Secondary Peak -->
+  <polygon points="548,630 676,392 802,630" fill="#1D4470" opacity="0.95" />
+  <polygon points="676,392 802,630 684,630" fill="#091527" opacity="0.85" />
+  <polygon points="676,392 612,510 658,494 676,522" fill="#BAE6FD" opacity="0.65" />
+
+  <!-- Main Central Alpine Summit -->
+  <polygon points="288,630 512,248 736,630" fill="url(#peakShadow)" />
+  <polygon points="288,630 512,248 512,630" fill="url(#peakSunlit)" />
+
+  <!-- Crisp Snow Cap Facet on Main Peak -->
+  <polygon points="512,248 446,360 486,348 512,382 544,352 574,362" fill="#F8FAFC" opacity="0.95" />
+  <polygon points="512,248 512,382 544,352 574,362" fill="#93C5FD" opacity="0.45" />
+
+  <!-- Mountain Base Mask / Horizon Bar -->
+  <rect x="190" y="628" width="644" height="120" fill="#080E1A" opacity="0.92" />
+
+  <!-- Glowing Emerald ECG Pulse Line Across Ridge Base -->
+  <path
+    d="M 212 630 L 355 630 L 385 604 L 415 654 L 456 534 L 496 688 L 532 576 L 560 630 L 812 630"
+    fill="none"
+    stroke="url(#pulseGrad)"
+    stroke-width="14"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    filter="url(#emeraldGlow)"
+  />
+
+  <!-- Crisp Inner Core of ECG Pulse -->
+  <path
+    d="M 212 630 L 355 630 L 385 604 L 415 654 L 456 534 L 496 688 L 532 576 L 560 630 L 812 630"
+    fill="none"
+    stroke="#A7F3D0"
+    stroke-width="4.5"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    opacity="0.9"
+  />
+
+  <!-- Subtle Altitude Beacon Dots -->
+  <circle cx="512" cy="248" r="6" fill="#F8FAFC" filter="url(#emeraldGlow)" />
+  <circle cx="456" cy="534" r="6" fill="#34D399" filter="url(#emeraldGlow)" />
+</svg>

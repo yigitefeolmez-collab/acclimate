@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 500" width="1024" height="500">
+  <defs>
+    <linearGradient id="skyGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#050914" />
+      <stop offset="50%" stop-color="#0B172B" />
+      <stop offset="100%" stop-color="#13294B" />
+    </linearGradient>
+    <radialGradient id="auroraGlow" cx="72%" cy="38%" r="48%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.22" />
+      <stop offset="55%" stop-color="#10B981" stop-opacity="0.08" />
+      <stop offset="100%" stop-color="#080E1A" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="heroPeak" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#E0F2FE" />
+      <stop offset="45%" stop-color="#38BDF8" />
+      <stop offset="100%" stop-color="#0F294A" />
+    </linearGradient>
+    <linearGradient id="pulseBanner" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#10B981" stop-opacity="0" />
+      <stop offset="30%" stop-color="#10B981" />
+      <stop offset="70%" stop-color="#38BDF8" />
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0.1" />
+    </linearGradient>
+    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="6" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- Sky Background -->
+  <rect width="1024" height="500" fill="url(#skyGrad)" />
+  <rect width="1024" height="500" fill="url(#auroraGlow)" />
+
+  <!-- Subtle Starfield -->
+  <circle cx="140" cy="76" r="1.5" fill="#94A3B8" opacity="0.5" />
+  <circle cx="290" cy="52" r="1.2" fill="#BAE6FD" opacity="0.6" />
+  <circle cx="480" cy="88" r="1.8" fill="#38BDF8" opacity="0.45" />
+  <circle cx="620" cy="44" r="1.4" fill="#F8FAFC" opacity="0.55" />
+  <circle cx="885" cy="72" r="1.6" fill="#38BDF8" opacity="0.6" />
+  <circle cx="940" cy="128" r="1.2" fill="#F8FAFC" opacity="0.4" />
+
+  <!-- Distant Topographic Arcs -->
+  <circle cx="740" cy="260" r="240" fill="none" stroke="#38BDF8" stroke-opacity="0.07" stroke-width="1.5" />
+  <circle cx="740" cy="260" r="190" fill="none" stroke="#38BDF8" stroke-opacity="0.10" stroke-width="1.5" stroke-dasharray="8 8" />
+
+  <!-- Far Mountain Silhouette Layer -->
+  <polygon points="340,500 500,260 640,390 740,210 880,350 960,275 1024,350 1024,500" fill="#0D1D34" opacity="0.9" />
+
+  <!-- Mid Mountain Layer -->
+  <polygon points="430,500 610,215 760,500" fill="#13294B" />
+  <polygon points="610,215 760,500 610,500" fill="#0B192E" />
+
+  <!-- Hero Right Mountain Peak -->
+  <polygon points="560,500 765,128 970,500" fill="#0B192E" />
+  <polygon points="560,500 765,128 765,500" fill="url(#heroPeak)" opacity="0.92" />
+  <polygon points="765,128 716,218 746,210 765,235 792,212 814,220" fill="#F8FAFC" opacity="0.95" />
+
+  <!-- Foreground Dark Ridge -->
+  <polygon points="0,420 260,375 490,415 720,382 1024,415 1024,500 0,500" fill="#080E1A" />
+
+  <!-- Glowing Acclimatization Pulse Line Across Horizon -->
+  <path
+    d="M 80 412 L 420 412 L 444 394 L 468 432 L 496 352 L 524 452 L 548 378 L 570 412 L 960 412"
+    fill="none"
+    stroke="url(#pulseBanner)"
+    stroke-width="6"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    filter="url(#glow)"
+  />
+
+  <!-- Left Calm Brand Zone -->
+  <g transform="translate(86, 150)">
+    <!-- Mini Emblem -->
+    <rect x="0" y="0" width="76" height="76" rx="20" fill="#111C2E" stroke="#1F3352" stroke-width="2" />
+    <polygon points="15,54 38,18 61,54" fill="#38BDF8" />
+    <polygon points="38,18 61,54 38,54" fill="#0E3052" />
+    <path d="M 14 55 L 28 55 L 33 44 L 39 62 L 45 48 L 49 55 L 62 55" fill="none" stroke="#10B981" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
+
+    <!-- Brand Typography -->
+    <text x="96" y="42" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="44" font-weight="800" fill="#F8FAFC" letter-spacing="-0.5">AccliMate</text>
+    <text x="98" y="68" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="14" font-weight="600" fill="#38BDF8" letter-spacing="2.2">HIGH-ALTITUDE AWARENESS &amp; AI COMPANION</text>
+  </g>
+
+  <!-- Subtle Feature Pills on Left -->
+  <g transform="translate(86, 260)" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="13" font-weight="600">
+    <rect x="0" y="0" width="134" height="32" rx="16" fill="#111C2E" stroke="#1F3352" />
+    <text x="67" y="20" text-anchor="middle" fill="#94A3B8">Biometrics &amp; VKİ</text>
+
+    <rect x="146" y="0" width="142" height="32" rx="16" fill="#111C2E" stroke="#1F3352" />
+    <text x="217" y="20" text-anchor="middle" fill="#94A3B8">Sleep &amp; Nutrition</text>
+
+    <rect x="300" y="0" width="140" height="32" rx="16" fill="#111C2E" stroke="#10B981" stroke-opacity="0.45" />
+    <text x="370" y="20" text-anchor="middle" fill="#34D399">Hybrid AI Coach</text>
+  </g>
+</svg>
