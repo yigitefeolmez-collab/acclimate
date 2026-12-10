@@ -1,4 +1,11 @@
-import { AwarenessLevel, DietaryPreference, ExperienceLevel, Language } from '../types/models';
+import {
+  AwarenessLevel,
+  DietaryPreference,
+  ExperienceLevel,
+  Language,
+  LocationMode,
+  LocationVerificationStatus,
+} from '../types/models';
 
 export const DISCLAIMER_TEXT = {
   tr: {
@@ -80,6 +87,22 @@ export const UI_TEXT = {
       redFlagText:
         'Son kayıtta dinlenme halinde nefes darlığı, denge kaybı veya bilinç bulanıklığı işaretlendi. Yükselmeyi durdurun, daha düşük irtifaya inmeyi ve profesyonel destek almayı değerlendirin.',
       forecastTitle: '3 Günlük Dağ Tahmini',
+      locationCardTitle: 'Çevrimdışı Konum & Sensör Doğrulama',
+      verifyOfflineBtn: 'GPS + Barometre Doğrula (Çevrimdışı)',
+      verifyingBtn: 'Sensörler Okunuyor...',
+      locationModes: {
+        auto_sensor: 'Otomatik Sensör',
+        manual_mountain: 'Dağdayım',
+        manual_city: 'Şehirdeyim',
+      } as Record<LocationMode, string>,
+      verificationLabels: {
+        on_mountain_verified: 'Dağda Doğrulandı',
+        high_altitude_unlisted: 'Yüksek İrtifa (Özel Bölge)',
+        low_altitude_off_mountain: 'Alçak İrtifa / Şehir (<2000m)',
+        sensor_mismatch: 'Sensör-Dağ Uyumsuzluğu',
+        manual_on_mountain: 'Manuel: Dağda',
+        manual_off_mountain: 'Manuel: Şehir / Tırmanış Dışı',
+      } as Record<LocationVerificationStatus, string>,
     },
     checkin: {
       title: 'Günlük Semptom & Biyometri Kaydı',
@@ -100,6 +123,13 @@ export const UI_TEXT = {
       dyspnea: 'Dinlenme halinde nefes darlığı',
       ataxia: 'Yürürken denge kaybı / sendeleme',
       confusion: 'Bilinç bulanıklığı / kafa karışıklığı',
+      mimickerTitle: 'İrtifa Dışı Belirti Filtresi (Grip / Enfeksiyon Kontrolü)',
+      mimickerHint:
+        'Şehirde veya soğuk algınlığı / grip sırasında aklimatizasyon önerisi üretilmemesi için işaretleyin.',
+      feverOrChills: 'Ateş veya üşüme / titreme',
+      respiratoryCold: 'Boğaz ağrısı, burun akıntısı veya öksürük',
+      bodyAches: 'Yaygın kas-eklem kırgınlığı',
+      noRecentAscent48h: 'Son 48 saatte belirgin irtifa kazanmadım',
       saveBtn: 'Kaydı Ekle ve Değerlendir',
       savedToast: 'Kayıt kaydedildi ve farkındalık analizi güncellendi.',
       trendsTitle: 'İrtifa & Biyometri Trendi',
@@ -129,6 +159,7 @@ export const UI_TEXT = {
       clearChat: 'Sohbeti Temizle',
       quickPrompts: [
         'Mevcut semptomlarımı, VKİ ve hava durumunu birlikte yorumla',
+        'Belirtilerim irtifa kaynaklı mı yoksa grip/soğuk algınlığına mı benziyor?',
         'Bu gece kaç saat uyumalıyım ve kamp uyku düzenim nasıl olmalı?',
         'Yarın 500m daha yükselmek yerine dinlenme günü mü yapmalıyım?',
         'Bu irtifa ve soğukta günlük beslenme ve sıvı planım ne olmalı?',
@@ -214,6 +245,22 @@ export const UI_TEXT = {
       redFlagText:
         'Your latest entry flagged shortness of breath at rest, ataxia, or confusion. Stop ascending and strongly consider descending and seeking professional help.',
       forecastTitle: '3-Day Mountain Forecast',
+      locationCardTitle: 'Offline Location & Sensor Verification',
+      verifyOfflineBtn: 'Verify GPS + Barometer (Offline)',
+      verifyingBtn: 'Reading Sensors...',
+      locationModes: {
+        auto_sensor: 'Auto Sensor',
+        manual_mountain: 'On Mountain',
+        manual_city: 'In City / Low Alt',
+      } as Record<LocationMode, string>,
+      verificationLabels: {
+        on_mountain_verified: 'Verified on Mountain',
+        high_altitude_unlisted: 'High Altitude (Off-List)',
+        low_altitude_off_mountain: 'Low Altitude / City (<2000m)',
+        sensor_mismatch: 'Sensor-Peak Mismatch',
+        manual_on_mountain: 'Manual: On Mountain',
+        manual_off_mountain: 'Manual: City / Off-Mountain',
+      } as Record<LocationVerificationStatus, string>,
     },
     checkin: {
       title: 'Daily Symptom & Biometric Log',
@@ -234,6 +281,13 @@ export const UI_TEXT = {
       dyspnea: 'Shortness of breath at rest',
       ataxia: 'Loss of balance / staggering gait',
       confusion: 'Confusion / mental fog',
+      mimickerTitle: 'Non-Altitude Symptom Filter (Flu / Illness Check)',
+      mimickerHint:
+        'Check these if you are off-mountain or having cold/flu symptoms so acclimatization rules are not misapplied.',
+      feverOrChills: 'Fever or chills / shivering',
+      respiratoryCold: 'Sore throat, runny nose, or cough',
+      bodyAches: 'Generalized muscle / body aches',
+      noRecentAscent48h: 'No meaningful altitude gain in the last 48h',
       saveBtn: 'Save Check-In & Re-evaluate',
       savedToast: 'Check-in saved and awareness assessment updated.',
       trendsTitle: 'Altitude & Biometric Trends',
@@ -263,6 +317,7 @@ export const UI_TEXT = {
       clearChat: 'Clear Chat',
       quickPrompts: [
         'Evaluate my current symptoms together with my BMI and mountain weather',
+        'Do my symptoms look altitude-related or more like flu / non-altitude illness?',
         'How many hours should I sleep tonight and what camp sleep routine helps?',
         'Should I take a rest day instead of ascending 500m tomorrow?',
         'What should my nutrition and hydration look like in this cold and altitude?',

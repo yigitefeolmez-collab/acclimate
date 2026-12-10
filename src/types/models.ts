@@ -82,6 +82,10 @@ export interface SymptomScores {
   dyspneaAtRest: boolean;
   ataxia: boolean;
   confusion: boolean;
+  feverOrChills?: boolean;
+  respiratoryCold?: boolean;
+  bodyAches?: boolean;
+  noRecentAscent48h?: boolean;
 }
 
 export interface DailyCheckIn {
@@ -132,6 +136,38 @@ export interface NutritionPlan {
   notes: string[];
 }
 
+export type LocationMode = 'auto_sensor' | 'manual_mountain' | 'manual_city';
+
+export type LocationVerificationStatus =
+  | 'on_mountain_verified'
+  | 'high_altitude_unlisted'
+  | 'low_altitude_off_mountain'
+  | 'sensor_mismatch'
+  | 'manual_on_mountain'
+  | 'manual_off_mountain';
+
+export interface LocationContextSnapshot {
+  checkedAt: string | null;
+  mode: LocationMode;
+  source: 'gps_barometer' | 'gps' | 'barometer' | 'watch_sync' | 'manual';
+  gpsLatitude?: number;
+  gpsLongitude?: number;
+  gpsAltitudeM?: number;
+  barometricPressureHpa?: number;
+  barometricAltitudeM?: number;
+  resolvedAltitudeM?: number;
+  distanceToSelectedMountainKm?: number;
+  nearestMountainName?: string;
+  verificationStatus: LocationVerificationStatus;
+  note?: string;
+}
+
+export type ContextRelevance =
+  | 'altitude_applicable'
+  | 'possible_non_altitude_at_height'
+  | 'non_altitude_likely'
+  | 'low_altitude_inactive';
+
 export interface AcclimatizationAssessment {
   bmi: number;
   bmiCategory: 'underweight' | 'normal' | 'overweight' | 'obese';
@@ -140,6 +176,11 @@ export interface AcclimatizationAssessment {
   hasRedFlags: boolean;
   awarenessLevel: AwarenessLevel;
   readinessScore: number;
+  contextRelevance: ContextRelevance;
+  contextAlertTitle?: string;
+  contextAlertBody?: string;
+  locationVerificationStatus: LocationVerificationStatus;
+  nonAltitudeFlagCount: number;
   factorBreakdown: FactorBreakdownItem[];
   sleepPlan: SleepPlan;
   nutritionPlan: NutritionPlan;

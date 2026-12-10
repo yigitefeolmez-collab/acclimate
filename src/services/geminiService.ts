@@ -5,6 +5,7 @@ import {
   ClimberProfile,
   DailyCheckIn,
   Language,
+  LocationContextSnapshot,
   Mountain,
   WeatherSnapshot,
 } from '../types/models';
@@ -20,6 +21,7 @@ interface AskAiParams {
   weather: WeatherSnapshot | null;
   latestCheckIn: DailyCheckIn | null;
   assessment: AcclimatizationAssessment;
+  locationContext: LocationContextSnapshot | null;
   apiKey: string;
   model: string;
   language: Language;
@@ -33,6 +35,7 @@ function buildSystemInstruction(params: AskAiParams): string {
     weather,
     latestCheckIn,
     assessment,
+    locationContext,
     language,
   } = params;
 
@@ -86,7 +89,20 @@ function buildSystemInstruction(params: AskAiParams): string {
           symptoms: latestCheckIn.symptoms,
         }
       : 'None logged yet',
+    locationContext: locationContext
+      ? {
+          mode: locationContext.mode,
+          source: locationContext.source,
+          verificationStatus: locationContext.verificationStatus,
+          resolvedAltitudeM: locationContext.resolvedAltitudeM,
+          barometricPressureHpa: locationContext.barometricPressureHpa,
+          distanceToSelectedMountainKm: locationContext.distanceToSelectedMountainKm,
+          nearestMountainName: locationContext.nearestMountainName,
+        }
+      : 'Manual / unverified',
     awarenessEngineOutput: {
+      contextRelevance: assessment.contextRelevance,
+      nonAltitudeFlagCount: assessment.nonAltitudeFlagCount,
       readinessScore: assessment.readinessScore,
       awarenessLevel: assessment.awarenessLevel,
       hasRedFlags: assessment.hasRedFlags,
@@ -102,8 +118,9 @@ ${langNote}
 STRICT SAFETY & COMPLIANCE RULES:
 1. Explicitly remind the user in a concise closing note that your insights are for personal awareness only, are NOT backed by any clinical or medical study, and do NOT replace professional medical diagnosis or advice.
 2. NEVER prescribe medications, drug dosages (such as acetazolamide/dexamethasone dosing), or clinical diagnoses.
-3. If \`hasRedFlags\` is true OR the user reports shortness of breath at rest, ataxia (loss of balance), or confusion, immediately prioritize stopping ascent, descending to lower altitude, and seeking professional medical help.
+3. If \`hasRedFlags\` is true OR the user reports shortness of breath at rest, ataxia (loss of balance), or confusion, immediately prioritize stopping ascent, descending to lower altitude (or urgent medical care if at low altitude), and seeking professional medical help.
 4. Personalize your reflection using the user's live parameters below (BMI/VKİ, past altitude experience, mountain coordinates & weather, SpO2, resting HR, symptoms, sleep, and nutrition needs). Keep answers actionable, concise, and easy to read on a phone screen in a tent.
+5. CRITICAL CONTEXT RULE: Always check \`awarenessEngineOutput.contextRelevance\` and \`locationContext.verificationStatus\`. If \`contextRelevance\` is \`non_altitude_likely\` or \`low_altitude_inactive\` (user is in the city/<1800m, sensor mismatches the selected peak, or symptoms look like flu/cold such as fever, sore throat, cough, body aches), DO NOT give irrelevant altitude acclimatization schedules or "climb high, sleep low" days—explicitly explain that altitude acclimatization does not apply to their current location/symptoms and advise general rest, hydration, and consulting a doctor if needed. If \`contextRelevance\` is \`possible_non_altitude_at_height\`, clearly note that infection/flu signs overlap with altitude stress and advise pausing ascent until recovered.
 
 LIVE CLIMBER CONTEXT:
 ${JSON.stringify(contextJson, null, 2)}`;
@@ -126,7 +143,8 @@ export async function askAccliMateAi(
         params.weather,
         params.latestCheckIn,
         params.assessment,
-        params.language
+        params.language,
+        params.locationContext
       ),
       source: 'offline',
     };
@@ -192,7 +210,8 @@ export async function askAccliMateAi(
         params.weather,
         params.latestCheckIn,
         params.assessment,
-        params.language
+        params.language,
+        params.locationContext
       ),
       source: 'offline',
     };

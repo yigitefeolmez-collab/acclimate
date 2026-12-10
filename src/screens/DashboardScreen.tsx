@@ -14,7 +14,16 @@ import { DisclaimerBanner } from '../components/DisclaimerBanner';
 import { useApp } from '../context/AppContext';
 import { describeWeatherCode, UI_TEXT } from '../i18n/translations';
 import { colors } from '../theme/colors';
-import { AwarenessLevel, FactorImpact } from '../types/models';
+import { AwarenessLevel, FactorImpact, LocationMode, LocationVerificationStatus } from '../types/models';
+
+const LOCATION_STATUS_COLOR: Record<LocationVerificationStatus, string> = {
+  on_mountain_verified: colors.emerald,
+  high_altitude_unlisted: colors.primary,
+  low_altitude_off_mountain: colors.textSecondary,
+  sensor_mismatch: colors.amber,
+  manual_on_mountain: colors.primary,
+  manual_off_mountain: colors.textSecondary,
+};
 
 const AWARENESS_STYLE: Record<
   AwarenessLevel,
@@ -39,6 +48,10 @@ export function DashboardScreen() {
     selectedMountain,
     currentAltitudeM,
     setCurrentAltitudeM,
+    locationContext,
+    locationChecking,
+    verifyOfflineLocation,
+    setLocationMode,
     weather,
     weatherLoading,
     weatherError,
@@ -170,7 +183,126 @@ export function DashboardScreen() {
             </Text>
           )}
         </View>
+
+        {/* Offline Sensor & Location Verification */}
+        <View style={styles.weatherBox}>
+          <View style={styles.weatherTop}>
+            <View style={styles.weatherTitleRow}>
+              <Ionicons name="compass" size={16} color={colors.emerald} />
+              <Text style={styles.weatherTitle}>{t.dashboard.locationCardTitle}</Text>
+            </View>
+            <View
+              style={[
+                styles.cachePill,
+                {
+                  borderWidth: 1,
+                  borderColor: LOCATION_STATUS_COLOR[locationContext.verificationStatus],
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.cachePillText,
+                  { color: LOCATION_STATUS_COLOR[locationContext.verificationStatus] },
+                ]}
+              >
+                {t.dashboard.verificationLabels[locationContext.verificationStatus]}
+              </Text>
+            </View>
+          </View>
+
+          <View style={styles.locModeRow}>
+            {(['auto_sensor', 'manual_mountain', 'manual_city'] as LocationMode[]).map((mode) => {
+              const active = locationContext.mode === mode;
+              return (
+                <TouchableOpacity
+                  key={mode}
+                  onPress={() => setLocationMode(mode)}
+                  style={[styles.locModePill, active && styles.locModePillActive]}
+                >
+                  <Text
+                    style={[
+                      styles.locModeText,
+                      active && styles.locModeTextActive,
+                    ]}
+                  >
+                    {t.dashboard.locationModes[mode]}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          {locationContext.checkedAt && (
+            <Text style={styles.weatherCondition}>
+              {locationContext.resolvedAltitudeM !== undefined
+                ? `${tr ? 'Sensör İrtifa' : 'Sensor Alt'}: ${locationContext.resolvedAltitudeM}m`
+                : ''}
+              {locationContext.barometricPressureHpa !== undefined
+                ? ` · ${locationContext.barometricPressureHpa} hPa`
+                : ''}
+              {locationContext.distanceToSelectedMountainKm !== undefined
+                ? ` · ${tr ? 'Dağa' : 'To peak'}: ${locationContext.distanceToSelectedMountainKm} km`
+                : ''}
+            </Text>
+          )}
+          {locationContext.note && (
+            <Text style={styles.weatherFallback}>{locationContext.note}</Text>
+          )}
+
+          <TouchableOpacity
+            onPress={verifyOfflineLocation}
+            disabled={locationChecking}
+            style={styles.verifyLocBtn}
+          >
+            {locationChecking ? (
+              <ActivityIndicator size="small" color={colors.emerald} />
+            ) : (
+              <Ionicons name="locate" size={15} color={colors.emerald} />
+            )}
+            <Text style={styles.verifyLocBtnText}>
+              {locationChecking ? t.dashboard.verifyingBtn : t.dashboard.verifyOfflineBtn}
+            </Text>
+          </TouchableOpacity>
+        </View>
       </View>
+
+      {/* Context Relevance Alert (City / Flu / Mismatch / Infection Overlap) */}
+      {assessment.contextAlertTitle && assessment.contextAlertBody && (
+        <View
+          style={[
+            styles.contextAlertBox,
+            assessment.contextRelevance === 'low_altitude_inactive' && styles.contextAlertInfo,
+          ]}
+        >
+          <View style={styles.redFlagHeader}>
+            <Ionicons
+              name={
+                assessment.contextRelevance === 'low_altitude_inactive'
+                  ? 'information-circle'
+                  : 'medkit'
+              }
+              size={19}
+              color={
+                assessment.contextRelevance === 'low_altitude_inactive'
+                  ? colors.primary
+                  : colors.amber
+              }
+            />
+            <Text
+              style={[
+                styles.contextAlertTitle,
+                assessment.contextRelevance === 'low_altitude_inactive' && {
+                  color: colors.primary,
+                },
+              ]}
+            >
+              {assessment.contextAlertTitle}
+            </Text>
+          </View>
+          <Text style={styles.contextAlertBody}>{assessment.contextAlertBody}</Text>
+        </View>
+      )}
 
       {/* Red Flag Banner */}
       {assessment.hasRedFlags && (
@@ -678,5 +810,69 @@ const styles = StyleSheet.create({
   forecastMeta: {
     color: colors.textMuted,
     fontSize: 10.5,
+  },
+  locModeRow: {
+    flexDirection: 'row',
+    gap: 6,
+    flexWrap: 'wrap',
+  },
+  locModePill: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  locModePillActive: {
+    borderColor: colors.primary,
+    backgroundColor: colors.primarySoft,
+  },
+  locModeText: {
+    color: colors.textSecondary,
+    fontSize: 11.5,
+    fontWeight: '700',
+  },
+  locModeTextActive: {
+    color: colors.primary,
+  },
+  verifyLocBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: colors.emeraldSoft,
+    paddingVertical: 9,
+    borderRadius: 11,
+    borderWidth: 1,
+    borderColor: 'rgba(16, 185, 129, 0.35)',
+  },
+  verifyLocBtnText: {
+    color: colors.emerald,
+    fontSize: 12.5,
+    fontWeight: '800',
+  },
+  contextAlertBox: {
+    backgroundColor: colors.amberSoft,
+    borderRadius: 16,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(245, 158, 11, 0.45)',
+    gap: 6,
+  },
+  contextAlertInfo: {
+    backgroundColor: colors.primarySoft,
+    borderColor: 'rgba(56, 189, 248, 0.4)',
+  },
+  contextAlertTitle: {
+    flex: 1,
+    color: colors.amber,
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  contextAlertBody: {
+    color: colors.text,
+    fontSize: 12.8,
+    lineHeight: 19,
   },
 });

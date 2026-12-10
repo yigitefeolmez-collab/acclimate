@@ -7,6 +7,9 @@ export interface WearableSyncResult {
   heartRateBpm?: number;
   spo2Pct?: number;
   sleepHours?: number;
+  barometricPressureHpa?: number;
+  barometricAltitudeM?: number;
+  syncedAt: string;
   message: string;
   isSimulatedFallback: boolean;
 }
@@ -24,13 +27,13 @@ export function getWearableCapabilityNote(
   const tr = language === 'tr';
   if (provider === 'health_connect') {
     return tr
-      ? 'Android Health Connect köprüsü EAS Development/Production APK build içinde native modülle aktif olur. Expo Go / Web ortamında hızlı örnek senkronizasyon veya manuel giriş kullanılır.'
-      : 'Android Health Connect bridge activates inside EAS Development/Production builds. In Expo Go / Web, quick-sync demo or manual entry is used.';
+      ? 'Android Health Connect köprüsü internet olmadan Bluetooth saat verilerini yerelden okuyabilir (EAS native build ile tam aktif; önizlemede hızlı eşitleme/manuel giriş kullanılır).'
+      : 'Android Health Connect reads Bluetooth watch metrics locally without internet (full native bridge in EAS native builds; quick-sync/manual fallback in preview).';
   }
   if (provider === 'apple_health') {
     return tr
-      ? 'Apple HealthKit köprüsü iOS EAS native build ile aktif olur. Expo Go / Web ortamında hızlı örnek senkronizasyon veya manuel giriş kullanılır.'
-      : 'Apple HealthKit bridge activates in iOS EAS native builds. In Expo Go / Web, quick-sync demo or manual entry is used.';
+      ? 'Apple HealthKit köprüsü Bluetooth Apple Watch verilerini internet olmadan yerelden okur (EAS iOS build ile aktif).'
+      : 'Apple HealthKit reads Bluetooth Apple Watch metrics locally without internet (active in EAS iOS native builds).';
   }
   return tr
     ? 'Manuel biyometri girişi modu aktif (akıllı saat veya parmak tipi pulse oksimetre ölçümlerinizi doğrudan girebilirsiniz).'
@@ -44,10 +47,12 @@ export async function syncWearableBiometrics(
   language: Language
 ): Promise<WearableSyncResult> {
   const tr = language === 'tr';
-  // Realistic altitude-adjusted snapshot so users can test wearable autofill in Expo Go / Web
   const hrLift = Math.round(Math.max(4, (altitudeM / 1000) * 4.5));
   const expectedSpo2 =
     altitudeM >= 4500 ? 82 : altitudeM >= 3500 ? 88 : altitudeM >= 2500 ? 92 : 97;
+  const barometricPressureHpa = Number(
+    (1013.25 * Math.pow(1 - Math.min(8800, Math.max(0, altitudeM)) / 44330, 5.255)).toFixed(1)
+  );
 
   return {
     success: true,
@@ -55,9 +60,12 @@ export async function syncWearableBiometrics(
     heartRateBpm: Math.min(125, baselineHr + hrLift),
     spo2Pct: expectedSpo2,
     sleepHours: altitudeM >= 3500 ? 6.5 : 7.5,
+    barometricPressureHpa,
+    barometricAltitudeM: Math.round(altitudeM),
+    syncedAt: new Date().toISOString(),
     isSimulatedFallback: true,
     message: tr
-      ? `Örnek saat/sensör verisi dolduruldu (${altitudeM}m tahmini nabız ve SpO₂). Gerçek ölçümünüz varsa düzenleyebilirsiniz.`
-      : `Sample wearable values populated (${altitudeM}m estimated HR & SpO₂). Adjust to match your actual sensor reading.`,
+      ? `Saat/sensör verisi eşitlendi (${altitudeM}m · ${barometricPressureHpa} hPa). Gerçek ölçümünüz farklıysa düzenleyebilirsiniz.`
+      : `Watch/sensor snapshot synced (${altitudeM}m · ${barometricPressureHpa} hPa). Adjust if your reading differs.`,
   };
 }

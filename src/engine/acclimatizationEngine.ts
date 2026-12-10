@@ -2,10 +2,14 @@ import type {
   AcclimatizationAssessment,
   AwarenessLevel,
   ClimberProfile,
+  ContextRelevance,
   DailyCheckIn,
   DietaryPreference,
   FactorBreakdownItem,
   Language,
+  LocationContextSnapshot,
+  LocationMode,
+  LocationVerificationStatus,
   MealScheduleItem,
   Mountain,
   WeatherSnapshot,
@@ -35,6 +39,145 @@ export function calculateEffectiveOxygenPct(altitudeM: number): number {
   const safeAlt = Math.max(0, altitudeM);
   const effective = 20.9 * Math.exp(-safeAlt / 8434.5);
   return Number(Math.max(4.0, Math.min(20.9, effective)).toFixed(1));
+}
+
+export function calculateHaversineKm(
+  lat1: number,
+  lon1: number,
+  lat2: number,
+  lon2: number
+): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) *
+      Math.cos(toRad(lat2)) *
+      Math.sin(dLon / 2) *
+      Math.sin(dLon / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return Number((R * c).toFixed(1));
+}
+
+export function estimateAltitudeFromPressureHpa(
+  pressureHpa: number,
+  seaLevelHpa = 1013.25
+): number {
+  const safeP = Math.max(200, Math.min(1100, pressureHpa));
+  const alt = 44330 * (1 - Math.pow(safeP / seaLevelHpa, 0.1903));
+  return Math.max(0, Math.round(alt));
+}
+
+export function resolveLocationVerification(params: {
+  mode: LocationMode;
+  selectedMountain: Mountain;
+  allMountains: Mountain[];
+  currentAltitudeM: number;
+  gpsLatitude?: number;
+  gpsLongitude?: number;
+  gpsAltitudeM?: number;
+  barometricPressureHpa?: number;
+  barometricAltitudeM?: number;
+  source?: LocationContextSnapshot['source'];
+  checkedAt?: string | null;
+  note?: string;
+}): LocationContextSnapshot {
+  const {
+    mode,
+    selectedMountain,
+    allMountains,
+    currentAltitudeM,
+    gpsLatitude,
+    gpsLongitude,
+    gpsAltitudeM,
+    barometricPressureHpa,
+    source = 'manual',
+    checkedAt = new Date().toISOString(),
+    note,
+  } = params;
+
+  const computedBaroAlt =
+    typeof params.barometricAltitudeM === 'number' && Number.isFinite(params.barometricAltitudeM)
+      ? Math.round(params.barometricAltitudeM)
+      : typeof barometricPressureHpa === 'number' && Number.isFinite(barometricPressureHpa)
+        ? estimateAltitudeFromPressureHpa(barometricPressureHpa)
+        : undefined;
+
+  const hasGpsCoords =
+    typeof gpsLatitude === 'number' &&
+    Number.isFinite(gpsLatitude) &&
+    typeof gpsLongitude === 'number' &&
+    Number.isFinite(gpsLongitude);
+
+  let distanceToSelectedMountainKm: number | undefined;
+  let nearestMountainName: string | undefined;
+  if (hasGpsCoords) {
+    distanceToSelectedMountainKm = calculateHaversineKm(
+      gpsLatitude,
+      gpsLongitude,
+      selectedMountain.latitude,
+      selectedMountain.longitude
+    );
+    let bestDist = Infinity;
+    for (const m of allMountains) {
+      const d = calculateHaversineKm(gpsLatitude, gpsLongitude, m.latitude, m.longitude);
+      if (d < bestDist) {
+        bestDist = d;
+        nearestMountainName = `${m.name} (${d} km)`;
+      }
+    }
+  }
+
+  const hasGpsAlt = typeof gpsAltitudeM === 'number' && Number.isFinite(gpsAltitudeM);
+  const resolvedAltitudeM = hasGpsAlt
+    ? Math.max(0, Math.round(gpsAltitudeM))
+    : computedBaroAlt;
+
+  let verificationStatus: LocationVerificationStatus;
+  if (mode === 'manual_city') {
+    verificationStatus = 'manual_off_mountain';
+  } else if (mode === 'manual_mountain' && resolvedAltitudeM === undefined) {
+    verificationStatus = 'manual_on_mountain';
+  } else if (resolvedAltitudeM !== undefined) {
+    if (resolvedAltitudeM < 1800) {
+      verificationStatus =
+        currentAltitudeM >= 2200 ? 'sensor_mismatch' : 'low_altitude_off_mountain';
+    } else if (resolvedAltitudeM >= 2000) {
+      verificationStatus =
+        distanceToSelectedMountainKm !== undefined && distanceToSelectedMountainKm <= 35
+          ? 'on_mountain_verified'
+          : 'high_altitude_unlisted';
+    } else {
+      verificationStatus =
+        distanceToSelectedMountainKm !== undefined && distanceToSelectedMountainKm <= 25
+          ? 'on_mountain_verified'
+          : 'low_altitude_off_mountain';
+    }
+  } else {
+    verificationStatus =
+      currentAltitudeM >= 2000 ? 'manual_on_mountain' : 'manual_off_mountain';
+  }
+
+  return {
+    checkedAt,
+    mode,
+    source,
+    gpsLatitude,
+    gpsLongitude,
+    gpsAltitudeM: hasGpsAlt ? Math.max(0, Math.round(gpsAltitudeM)) : undefined,
+    barometricPressureHpa:
+      typeof barometricPressureHpa === 'number'
+        ? Number(barometricPressureHpa.toFixed(1))
+        : undefined,
+    barometricAltitudeM: computedBaroAlt,
+    resolvedAltitudeM,
+    distanceToSelectedMountainKm,
+    nearestMountainName,
+    verificationStatus,
+    note,
+  };
 }
 
 function getExpectedSpo2Floor(altitudeM: number): number {
@@ -191,20 +334,258 @@ export function evaluateAcclimatization(
   weather: WeatherSnapshot | null,
   latestCheckIn: DailyCheckIn | null,
   _history: DailyCheckIn[],
-  language: Language
+  language: Language,
+  locationContext?: LocationContextSnapshot | null
 ): AcclimatizationAssessment {
   const tr = language === 'tr';
   const { bmi, category: bmiCategory } = calculateBmi(profile.heightCm, profile.weightKg);
-  const effectiveOxygenPct = calculateEffectiveOxygenPct(currentAltitudeM);
+
+  const verificationStatus: LocationVerificationStatus =
+    locationContext?.verificationStatus ??
+    (currentAltitudeM >= 2000 ? 'manual_on_mountain' : 'manual_off_mountain');
+
+  const sensorAlt = locationContext?.resolvedAltitudeM;
+  const effectiveAltitudeM =
+    (verificationStatus === 'low_altitude_off_mountain' ||
+      verificationStatus === 'sensor_mismatch' ||
+      verificationStatus === 'manual_off_mountain') &&
+    typeof sensorAlt === 'number'
+      ? sensorAlt
+      : verificationStatus === 'manual_off_mountain'
+        ? Math.min(currentAltitudeM, 1200)
+        : currentAltitudeM;
+
+  const effectiveOxygenPct = calculateEffectiveOxygenPct(effectiveAltitudeM);
   const factors: FactorBreakdownItem[] = [];
 
-  let riskPoints = 0;
-
-  // 1. Symptom evaluation
   const sym = latestCheckIn?.symptoms;
   const symptomScore = sym ? sym.headache + sym.nausea + sym.fatigue + sym.dizziness : 0;
   const hasRedFlags = Boolean(sym && (sym.dyspneaAtRest || sym.ataxia || sym.confusion));
+  const nonAltitudeFlagCount = sym
+    ? Number(Boolean(sym.feverOrChills)) +
+      Number(Boolean(sym.respiratoryCold)) +
+      Number(Boolean(sym.bodyAches)) +
+      Number(Boolean(sym.noRecentAscent48h))
+    : 0;
+  const hasInfectionSigns = Boolean(
+    sym && (sym.feverOrChills || sym.respiratoryCold || sym.bodyAches)
+  );
 
+  const isOffMountainOrLow =
+    verificationStatus === 'low_altitude_off_mountain' ||
+    verificationStatus === 'sensor_mismatch' ||
+    verificationStatus === 'manual_off_mountain' ||
+    effectiveAltitudeM < 2000;
+
+  let contextRelevance: ContextRelevance = 'altitude_applicable';
+  let contextAlertTitle: string | undefined;
+  let contextAlertBody: string | undefined;
+
+  if (isOffMountainOrLow && (symptomScore >= 2 || hasInfectionSigns || hasRedFlags)) {
+    contextRelevance = 'non_altitude_likely';
+    contextAlertTitle = tr
+      ? 'İrtifa Dışı Belirti Farkındalığı (Aklimatizasyon Uygulanmaz)'
+      : 'Non-Altitude Symptom Awareness (Acclimatization Not Applicable)';
+    contextAlertBody =
+      verificationStatus === 'sensor_mismatch'
+        ? tr
+          ? `Uygulamada ${mountain.name} (${currentAltitudeM}m) seçili görünse de sensör verisi ~${effectiveAltitudeM}m (dağ dışı/alçak irtifa) gösteriyor. Bu belirtiler aklimatizasyondan ziyade grip, enfeksiyon veya yorgunluk kaynaklı olabilir.`
+          : `Although ${mountain.name} (${currentAltitudeM}m) is selected, sensors read ~${effectiveAltitudeM}m (off-mountain). Symptoms are unlikely to be altitude acclimatization and may reflect flu, infection, or fatigue.`
+        : tr
+          ? `Bulunduğunuz konum/irtifa (${effectiveAltitudeM}m) yüksek irtifa aklimatizasyonu eşiğinin (<2000m) altında veya grip/enfeksiyon işaretleri içeriyor. Uygulama aklimatizasyon süresi önermez; dinlenme, sıvı desteği ve gerekirse sağlık uzmanına danışma ön plandadır.`
+          : `Your current elevation/location (${effectiveAltitudeM}m) is below the acclimatization threshold (<2000m) or shows cold/flu signs. Acclimatization pacing does not apply; prioritize rest, fluids, and medical advice if needed.`;
+  } else if (isOffMountainOrLow) {
+    contextRelevance = 'low_altitude_inactive';
+    contextAlertTitle = tr
+      ? 'Şehir / Alçak İrtifa Modu (<2000m)'
+      : 'City / Low-Altitude Mode (<2000m)';
+    contextAlertBody = tr
+      ? `Şu an ~${effectiveAltitudeM}m seviyesinde veya tırmanış dışı moddasınız. Aklimatizasyon farkındalık kuralları 2000m üzerine çıktığınızda ya da "Dağdayım" moduna geçtiğinizde devreye girer.`
+      : `You are currently around ${effectiveAltitudeM}m or in off-mountain mode. Acclimatization rules activate above 2000m or when switched to On-Mountain mode.`;
+  } else if (hasInfectionSigns) {
+    contextRelevance = 'possible_non_altitude_at_height';
+    contextAlertTitle = tr
+      ? 'Yüksek İrtifada Grip / Enfeksiyon Örtüşmesi'
+      : 'Possible Infection Overlap at Altitude';
+    contextAlertBody = tr
+      ? 'Ateş, boğaz ağrısı/öksürük veya kas kırgınlığı tek başına aklimatizasyona özgü değildir. Ancak yüksek irtifada enfeksiyon ile irtifa stresini ayırt etmek zordur — belirtiler geçene kadar yükselmeyin.'
+      : 'Fever, sore throat/cough, or body aches are not typical of pure acclimatization, yet illness and altitude stress overlap dangerously at height — do not ascend until recovered.';
+  }
+
+  // Location verification factor entry
+  if (verificationStatus === 'on_mountain_verified') {
+    factors.push({
+      label: tr ? 'Çevrimdışı Konum Doğrulama' : 'Offline Location Verification',
+      impact: 'positive',
+      detail: tr
+        ? `${mountain.name} bölgesinde sensörle doğrulandı (~${effectiveAltitudeM}m${
+            locationContext?.distanceToSelectedMountainKm !== undefined
+              ? `, zirveye ${locationContext.distanceToSelectedMountainKm} km`
+              : ''
+          }).`
+        : `Sensor-verified in ${mountain.name} area (~${effectiveAltitudeM}m${
+            locationContext?.distanceToSelectedMountainKm !== undefined
+              ? `, ${locationContext.distanceToSelectedMountainKm} km from peak`
+              : ''
+          }).`,
+    });
+  } else if (verificationStatus === 'sensor_mismatch') {
+    factors.push({
+      label: tr ? 'Konum-Dağ Uyumsuzluğu' : 'Location-Mountain Mismatch',
+      impact: 'warning',
+      detail: tr
+        ? `Sensörler ~${effectiveAltitudeM}m okuyor; seçili dağ (${mountain.name}) ile uyuşmuyor.`
+        : `Sensors read ~${effectiveAltitudeM}m, mismatching selected peak (${mountain.name}).`,
+    });
+  } else if (verificationStatus === 'low_altitude_off_mountain' || verificationStatus === 'manual_off_mountain') {
+    factors.push({
+      label: tr ? 'Konum Bağlamı' : 'Location Context',
+      impact: 'neutral',
+      detail: tr
+        ? `Şehir / alçak irtifa bağlamı (~${effectiveAltitudeM}m); aklimatizasyon hesaplaması devre dışı.`
+        : `City / low-altitude context (~${effectiveAltitudeM}m); acclimatization scoring paused.`,
+    });
+  }
+
+  // Handle Non-Altitude / Low-Altitude branches cleanly so no irrelevant acclimatization advice is returned
+  if (contextRelevance === 'non_altitude_likely' || contextRelevance === 'low_altitude_inactive') {
+    const offFactors: FactorBreakdownItem[] = [...factors];
+    if (hasInfectionSigns) {
+      offFactors.push({
+        label: tr ? 'İrtifa Dışı Belirti İşaretleri' : 'Non-Altitude Indicators',
+        impact: 'warning',
+        detail: tr
+          ? `${nonAltitudeFlagCount} adet grip/enfeksiyon veya yükseliş-dışı işareti seçildi.`
+          : `${nonAltitudeFlagCount} flu/infection or no-ascent indicator(s) checked.`,
+      });
+    }
+    if (hasRedFlags) {
+      offFactors.push({
+        label: tr ? 'Kritik Belirti İşareti' : 'Critical Symptom Flag',
+        impact: 'critical',
+        detail: tr
+          ? 'Dinlenme halinde nefes darlığı, denge kaybı veya bilinç bulanıklığı işaretlendi; acil tıbbi değerlendirme gerekir.'
+          : 'Shortness of breath at rest, ataxia, or confusion flagged; prompt medical evaluation is needed.',
+      });
+    } else if (symptomScore > 0) {
+      offFactors.push({
+        label: tr ? 'Genel Semptom Yükü' : 'General Symptom Burden',
+        impact: symptomScore >= 5 ? 'warning' : 'neutral',
+        detail: tr
+          ? `Bildirilen semptom skoru ${symptomScore}/12 (alçak irtifa bağlamında irtifa hastalığı beklenmez).`
+          : `Reported symptom score ${symptomScore}/12 (altitude illness not expected at low elevation).`,
+      });
+    }
+
+    offFactors.push({
+      label: tr ? `VKİ (${bmi})` : `BMI (${bmi})`,
+      impact: bmiCategory === 'normal' ? 'positive' : 'neutral',
+      detail: tr
+        ? 'Deniz seviyesi/alçak irtifa enerji ve sıvı ihtiyacı baz alındı.'
+        : 'Sea-level / low-altitude baseline used for energy and fluid targets.',
+    });
+
+    const readinessScore = hasRedFlags
+      ? 25
+      : contextRelevance === 'non_altitude_likely'
+        ? Math.max(40, 80 - symptomScore * 4 - nonAltitudeFlagCount * 6)
+        : 92;
+
+    const awarenessLevel: AwarenessLevel = hasRedFlags
+      ? 'high_risk'
+      : contextRelevance === 'non_altitude_likely'
+        ? symptomScore >= 6 || nonAltitudeFlagCount >= 2
+          ? 'rest_recommended'
+          : 'caution'
+        : 'optimal';
+
+    const sleepMin = contextRelevance === 'non_altitude_likely' ? 8.0 : 7.5;
+    const sleepMax = contextRelevance === 'non_altitude_likely' ? 9.5 : 8.5;
+    const bmrApprox = 22 * profile.weightKg + 500;
+    const baseCal = Math.round((bmrApprox * 1.25) / 50) * 50;
+    const hydrationTargetLiters = Number(
+      Math.max(2.2, Math.min(4.0, profile.weightKg * 0.035 + (hasInfectionSigns ? 0.5 : 0.2))).toFixed(1)
+    );
+
+    const offGuidance = hasRedFlags
+      ? [
+          tr
+            ? 'ACİL FARKINDALIK: Dinlenme halinde nefes darlığı, denge kaybı veya bilinç bulanıklığı alçak irtifada da acil tıbbi müdahale gerektirebilir. Vakit kaybetmeden sağlık kuruluşuna başvurun.'
+            : 'URGENT AWARENESS: Shortness of breath at rest, ataxia, or confusion warrants prompt medical evaluation even at low altitude.',
+        ]
+      : contextRelevance === 'non_altitude_likely'
+        ? [
+            tr
+              ? 'Konumunuz/belirtileriniz yüksek irtifa aklimatizasyonu ile ilişkili görünmüyor; "aklimatizasyon süresi" veya irtifa planı uygulanmadı.'
+              : 'Your location/symptoms do not point to altitude acclimatization; no altitude pacing schedule is applied.',
+            tr
+              ? 'Belirtileriniz grip veya benzeri bir enfeksiyonla örtüşüyorsa tırmanışa çıkmadan önce tam iyileşmeyi bekleyin ve gerekirse doktora danışın.'
+              : 'If symptoms resemble flu or another illness, wait for full recovery before ascending and consult a doctor if needed.',
+          ]
+        : [
+            tr
+              ? 'Şu an alçak irtifa/şehir bağlamındasınız. Tırmanışa geçtiğinizde "GPS + Barometre Doğrula" butonuna dokunarak aklimatizasyon analizini etkinleştirin.'
+              : 'Currently in low-altitude/city context. Tap "Verify GPS + Barometer" when ascending above 2000m to activate acclimatization guidance.',
+          ];
+
+    return {
+      bmi,
+      bmiCategory,
+      effectiveOxygenPct,
+      symptomScore,
+      hasRedFlags,
+      awarenessLevel,
+      readinessScore,
+      contextRelevance,
+      contextAlertTitle,
+      contextAlertBody,
+      locationVerificationStatus: verificationStatus,
+      nonAltitudeFlagCount,
+      factorBreakdown: offFactors,
+      sleepPlan: {
+        targetHoursMin: sleepMin,
+        targetHoursMax: sleepMax,
+        priorityTips: tr
+          ? [
+              'Aklimatizasyon dışı toparlanma için düzenli ve kesintisiz gece uykusu önceliklidir.',
+              'Burun tıkanıklığı/boğaz kuruluğu varsa odayı havalandırın ve yatmadan önce ılık sıvı tüketin.',
+              'Ateş veya kırgınlık durumunda ağır egzersizden kaçının.',
+            ]
+          : [
+              'Prioritize uninterrupted night sleep for general recovery.',
+              'If congested or sore-throated, keep air fresh and sip warm fluids before bed.',
+              'Avoid strenuous training while experiencing fever or body aches.',
+            ],
+        scheduleSuggestion: tr
+          ? '22:30 hazırlık · 23:00 uyku · 07:30 uyanış'
+          : '22:30 wind-down · 23:00 sleep · 07:30 wake',
+      },
+      nutritionPlan: {
+        dailyCaloriesMin: Math.max(1700, baseCal - 150),
+        dailyCaloriesMax: baseCal + 200,
+        hydrationTargetLiters,
+        carbPct: 50,
+        proteinPct: 22,
+        fatPct: 28,
+        mealSchedule: buildMealsForDiet(profile.dietaryPreference, language, false),
+        notes: tr
+          ? [
+              'Şehir / alçak irtifa bağlamı nedeniyle yüksek irtifa kalori çarpanı uygulanmadı.',
+              `Günlük ${hydrationTargetLiters} L sıvı (su, ılık çorba veya bitki çayı) toparlanmayı destekler.`,
+            ]
+          : [
+              'High-altitude caloric multiplier is disabled in low-altitude/city context.',
+              `Aim for ${hydrationTargetLiters} L/day of fluids (water, warm soup, herbal tea) to support recovery.`,
+            ],
+      },
+      ascentGuidance: offGuidance,
+      disclaimer: ENGINE_DISCLAIMER[language],
+    };
+  }
+
+  let riskPoints = 0;
+
+  // 1. Symptom evaluation (at high altitude >= 2000m)
   if (hasRedFlags) {
     riskPoints += 55;
     factors.push({
@@ -398,12 +779,24 @@ export function evaluateAcclimatization(
     }
   }
 
+  if (hasInfectionSigns) {
+    riskPoints += 22;
+    factors.push({
+      label: tr ? 'Enfeksiyon / Grip Örtüşmesi' : 'Possible Infection Overlap',
+      impact: 'warning',
+      detail: tr
+        ? 'Yüksek irtifada ateş, solunum yolu belirtisi veya kırgınlık varken yükselmek riski artırır; dinlenme önerilir.'
+        : 'Ascending at altitude while having fever, cold symptoms, or body aches increases stress; rest is recommended.',
+    });
+  }
+
   const readinessScore = Math.max(5, Math.min(98, 100 - riskPoints));
 
   let awarenessLevel: AwarenessLevel = 'optimal';
   if (hasRedFlags || readinessScore < 42) awarenessLevel = 'high_risk';
-  else if (readinessScore < 64 || symptomScore >= 5) awarenessLevel = 'rest_recommended';
-  else if (readinessScore < 82 || symptomScore >= 2) awarenessLevel = 'caution';
+  else if (readinessScore < 64 || symptomScore >= 5 || hasInfectionSigns) {
+    awarenessLevel = 'rest_recommended';
+  } else if (readinessScore < 82 || symptomScore >= 2) awarenessLevel = 'caution';
 
   // Sleep Plan Calculation
   let sleepMin = 7.5;
@@ -532,6 +925,11 @@ export function evaluateAcclimatization(
     hasRedFlags,
     awarenessLevel,
     readinessScore,
+    contextRelevance,
+    contextAlertTitle,
+    contextAlertBody,
+    locationVerificationStatus: verificationStatus,
+    nonAltitudeFlagCount,
     factorBreakdown: factors,
     sleepPlan: {
       targetHoursMin: sleepMin,
@@ -562,7 +960,8 @@ export function generateOfflineAiResponse(
   weather: WeatherSnapshot | null,
   latestCheckIn: DailyCheckIn | null,
   assessment: AcclimatizationAssessment,
-  language: Language
+  language: Language,
+  locationContext?: LocationContextSnapshot | null
 ): string {
   const tr = language === 'tr';
   const q = userQuery.toLowerCase();
@@ -573,8 +972,73 @@ export function generateOfflineAiResponse(
   if (assessment.hasRedFlags) {
     return (
       (tr
-        ? `🚨 Önemli Farkındalık Uyarısı (${currentAltitudeM}m — ${mountain.name}):\nSon kaydınızda dinlenme halinde nefes darlığı, denge kaybı veya bilinç bulanıklığı gibi kritik işaretler bulunuyor. Çevrimdışı farkındalık motoru bu durumda yukarı çıkışın durdurulmasını, derhal daha düşük irtifaya inilmesini ve profesyonel tıbbi yardım alınmasını önceliklendirir.`
-        : `🚨 Critical Awareness Alert (${currentAltitudeM}m — ${mountain.name}):\nYour latest entry flagged critical signs (dyspnea at rest, ataxia, or confusion). The offline awareness engine prioritizes halting ascent immediately, descending to lower elevation, and seeking professional medical help.`) +
+        ? `🚨 Önemli Farkındalık Uyarısı (${currentAltitudeM}m — ${mountain.name}):\nSon kaydınızda dinlenme halinde nefes darlığı, denge kaybı veya bilinç bulanıklığı gibi kritik işaretler bulunuyor. ${
+            assessment.contextRelevance === 'non_altitude_likely'
+              ? 'Alçak irtifada dahi bu belirtiler acil tıbbi müdahale gerektirebilir; vakit kaybetmeden bir sağlık kuruluşuna başvurun.'
+              : 'Çevrimdışı farkındalık motoru bu durumda yukarı çıkışın durdurulmasını, derhal daha düşük irtifaya inilmesini ve profesyonel tıbbi yardım alınmasını önceliklendirir.'
+          }`
+        : `🚨 Critical Awareness Alert (${currentAltitudeM}m — ${mountain.name}):\nYour latest entry flagged critical signs (dyspnea at rest, ataxia, or confusion). ${
+            assessment.contextRelevance === 'non_altitude_likely'
+              ? 'Even at low elevation, these signs warrant prompt medical attention.'
+              : 'The offline awareness engine prioritizes halting ascent immediately, descending to lower elevation, and seeking professional medical help.'
+          }`) +
+      disclaimerNote
+    );
+  }
+
+  if (assessment.contextRelevance === 'non_altitude_likely') {
+    const sensorAlt = locationContext?.resolvedAltitudeM;
+    return (
+      (tr
+        ? `🩺 Bağlam Farkındalığı — İrtifa Dışı / Grip Benzeri Durum:\n• Konum / İrtifa: ${
+            sensorAlt !== undefined ? `Sensör ~${sensorAlt}m` : 'Şehir / Alçak İrtifa (<2000m)'
+          }\n• Değerlendirme: Belirtileriniz ve mevcut irtifanız yüksek irtifa aklimatizasyonu kapsamına girmiyor. Bu nedenle size "şurada şu kadar gün aklimatize ol" gibi alakasız bir dağ rutini önerilmez.\n• Genel Farkındalık: Dinlenmeye (${assessment.sleepPlan.targetHoursMin}–${assessment.sleepPlan.targetHoursMax} saat uyku), düzenli sıvı alımına (${assessment.nutritionPlan.hydrationTargetLiters} L/gün) odaklanın; ateş veya enfeksiyon belirtileri sürerse bir sağlık uzmanına danışın ve tam iyileşmeden tırmanışa çıkmayın.`
+        : `🩺 Context Awareness — Non-Altitude / Flu-Like Pattern:\n• Location / Elevation: ${
+            sensorAlt !== undefined ? `Sensor ~${sensorAlt}m` : 'City / Low Altitude (<2000m)'
+          }\n• Assessment: Your symptoms and elevation fall outside high-altitude acclimatization, so mountain acclimatization schedules are intentionally suppressed.\n• General Awareness: Focus on rest (${assessment.sleepPlan.targetHoursMin}–${assessment.sleepPlan.targetHoursMax}h sleep), steady fluids (${assessment.nutritionPlan.hydrationTargetLiters} L/day), and consult a healthcare professional if fever or cold symptoms persist before any climb.`) +
+      disclaimerNote
+    );
+  }
+
+  if (assessment.contextRelevance === 'low_altitude_inactive') {
+    return (
+      (tr
+        ? `📍 Alçak İrtifa / Şehir Modu Aktif:\nŞu an yüksek irtifa (<2000m) eşiğinin altında olduğunuz için aklimatizasyon uyarısı devre dışıdır. Dağa çıktığınızda internetiniz olmasa bile Özet ekranından "GPS + Barometre Doğrula" butonunu kullanarak konumunuzu doğrulayabilir ve dağ modunu etkinleştirebilirsiniz.`
+        : `📍 Low-Altitude / City Mode Active:\nBecause you are currently below 2000m or in off-mountain mode, acclimatization pacing is paused. Once on the mountain—even offline—tap "Verify GPS + Barometer" on Overview to activate mountain context.`) +
+      disclaimerNote
+    );
+  }
+
+  const wantsFluCheck = /grip|ateş|boğaz|burun|öksür|kırgın|konum|gps|barometre|sensör|şehir|flu|fever|location|sensor/.test(q);
+  if (wantsFluCheck || assessment.contextRelevance === 'possible_non_altitude_at_height') {
+    const sensorSummary = locationContext?.checkedAt
+      ? tr
+        ? `Sensör: ${locationContext.resolvedAltitudeM ?? currentAltitudeM}m${
+            locationContext.barometricPressureHpa
+              ? ` (${locationContext.barometricPressureHpa} hPa)`
+              : ''
+          }, seçili dağa mesafe ${locationContext.distanceToSelectedMountainKm ?? '?'} km.`
+        : `Sensor: ${locationContext.resolvedAltitudeM ?? currentAltitudeM}m${
+            locationContext.barometricPressureHpa
+              ? ` (${locationContext.barometricPressureHpa} hPa)`
+              : ''
+          }, distance ${locationContext.distanceToSelectedMountainKm ?? '?'} km.`
+      : tr
+        ? 'Sensör doğrulaması henüz çalıştırılmadı (manuel dağ modu).'
+        : 'Offline sensor verification not run yet (manual mountain mode).';
+
+    return (
+      (tr
+        ? `🧭 Konum & Grip/İrtifa Ayrımı (${mountain.name} · ${currentAltitudeM}m):\n• ${sensorSummary}\n• ${
+            assessment.contextRelevance === 'possible_non_altitude_at_height'
+              ? 'Dikkat: Ateş, boğaz ağrısı veya kas kırgınlığı tek başına aklimatizasyondan değil bir enfeksiyondan kaynaklanıyor olabilir. Ancak yüksek irtifada enfeksiyon uyumu bozar — iyileşene kadar yukarı çıkmayın.'
+              : 'Mevcut kaydınızda ateş veya solunum yolu enfeksiyonu işareti yok; semptomlar yükseklik uyumu bağlamında değerlendirildi.'
+          }\n• Önerilen Tempo: ${assessment.ascentGuidance[0]}`
+        : `🧭 Location & Flu/Altitude Check (${mountain.name} · ${currentAltitudeM}m):\n• ${sensorSummary}\n• ${
+            assessment.contextRelevance === 'possible_non_altitude_at_height'
+              ? 'Caution: Fever, sore throat, or body aches suggest an infection rather than pure acclimatization, yet illness worsens altitude tolerance — do not ascend until recovered.'
+              : 'No fever or upper-respiratory infection flags logged; symptoms are evaluated within high-altitude context.'
+          }\n• Guidance: ${assessment.ascentGuidance[0]}`) +
       disclaimerNote
     );
   }

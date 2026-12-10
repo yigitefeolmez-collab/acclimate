@@ -22,6 +22,7 @@ export function CheckInScreen() {
   const {
     profile,
     currentAltitudeM,
+    applyWatchBarometricSync,
     checkIns,
     latestCheckIn,
     addCheckIn,
@@ -53,6 +54,10 @@ export function CheckInScreen() {
   const [dyspneaAtRest, setDyspneaAtRest] = useState(false);
   const [ataxia, setAtaxia] = useState(false);
   const [confusion, setConfusion] = useState(false);
+  const [feverOrChills, setFeverOrChills] = useState(false);
+  const [respiratoryCold, setRespiratoryCold] = useState(false);
+  const [bodyAches, setBodyAches] = useState(false);
+  const [noRecentAscent48h, setNoRecentAscent48h] = useState(false);
   const [notes, setNotes] = useState('');
   const [feedback, setFeedback] = useState<string | null>(null);
 
@@ -67,6 +72,9 @@ export function CheckInScreen() {
     if (res.heartRateBpm) setHrStr(String(res.heartRateBpm));
     if (res.spo2Pct) setSpo2Str(String(res.spo2Pct));
     if (res.sleepHours) setSleepStr(String(res.sleepHours));
+    if (res.barometricAltitudeM !== undefined && res.barometricPressureHpa !== undefined) {
+      applyWatchBarometricSync(res.barometricAltitudeM, res.barometricPressureHpa);
+    }
     setFeedback(res.message);
   };
 
@@ -97,6 +105,10 @@ export function CheckInScreen() {
         dyspneaAtRest,
         ataxia,
         confusion,
+        feverOrChills,
+        respiratoryCold,
+        bodyAches,
+        noRecentAscent48h,
       },
       notes: notes.trim() || undefined,
     });
@@ -284,6 +296,45 @@ export function CheckInScreen() {
             value={confusion}
             onValueChange={setConfusion}
             trackColor={{ false: colors.border, true: colors.danger }}
+          />
+        </View>
+
+        <Text style={[styles.subHeading, { color: colors.amber }]}>
+          {t.checkin.mimickerTitle}
+        </Text>
+        <Text style={{ color: colors.textSecondary, fontSize: 12, lineHeight: 17 }}>
+          {t.checkin.mimickerHint}
+        </Text>
+        <View style={styles.switchRow}>
+          <Text style={styles.switchLabel}>{t.checkin.feverOrChills}</Text>
+          <Switch
+            value={feverOrChills}
+            onValueChange={setFeverOrChills}
+            trackColor={{ false: colors.border, true: colors.amber }}
+          />
+        </View>
+        <View style={styles.switchRow}>
+          <Text style={styles.switchLabel}>{t.checkin.respiratoryCold}</Text>
+          <Switch
+            value={respiratoryCold}
+            onValueChange={setRespiratoryCold}
+            trackColor={{ false: colors.border, true: colors.amber }}
+          />
+        </View>
+        <View style={styles.switchRow}>
+          <Text style={styles.switchLabel}>{t.checkin.bodyAches}</Text>
+          <Switch
+            value={bodyAches}
+            onValueChange={setBodyAches}
+            trackColor={{ false: colors.border, true: colors.amber }}
+          />
+        </View>
+        <View style={styles.switchRow}>
+          <Text style={styles.switchLabel}>{t.checkin.noRecentAscent48h}</Text>
+          <Switch
+            value={noRecentAscent48h}
+            onValueChange={setNoRecentAscent48h}
+            trackColor={{ false: colors.border, true: colors.amber }}
           />
         </View>
 

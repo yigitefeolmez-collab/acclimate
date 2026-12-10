@@ -1,9 +1,13 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { MOUNTAINS } from '../data/mountains';
-import { evaluateAcclimatization } from '../engine/acclimatizationEngine';
+import {
+  evaluateAcclimatization,
+  resolveLocationVerification,
+} from '../engine/acclimatizationEngine';
 import { getRecommendedWearableProvider } from '../services/biometricsService';
 import { askAccliMateAi } from '../services/geminiService';
+import { verifyLocationOffline } from '../services/locationContextService';
 import { fetchMountainWeather, getCachedWeather } from '../services/weatherService';
 import {
   AcclimatizationAssessment,
@@ -11,6 +15,8 @@ import {
   ChatMessage,
   ClimberProfile,
   DailyCheckIn,
+  LocationContextSnapshot,
+  LocationMode,
   Mountain,
   PastExpedition,
   WeatherSnapshot,
@@ -95,11 +101,19 @@ const DEFAULT_SETTINGS: AppSettings = {
   wearableProvider: getRecommendedWearableProvider(),
 };
 
+const DEFAULT_LOCATION_CONTEXT: LocationContextSnapshot = {
+  checkedAt: null,
+  mode: 'auto_sensor',
+  source: 'manual',
+  verificationStatus: 'manual_on_mountain',
+};
+
 interface PersistedState {
   profile: ClimberProfile;
   selectedMountainId: string;
   customMountains: Mountain[];
   currentAltitudeM: number;
+  locationContext: LocationContextSnapshot;
   checkIns: DailyCheckIn[];
   chatHistory: ChatMessage[];
   routineCheckedIds: string[];
@@ -113,6 +127,8 @@ interface AppContextValue {
   selectedMountain: Mountain;
   allMountains: Mountain[];
   currentAltitudeM: number;
+  locationContext: LocationContextSnapshot;
+  locationChecking: boolean;
   weather: WeatherSnapshot | null;
   weatherLoading: boolean;
   weatherError: string | null;
@@ -131,6 +147,9 @@ interface AppContextValue {
   selectMountain: (mountainId: string) => void;
   addCustomMountain: (mountain: Omit<Mountain, 'id' | 'isCustom'>) => void;
   setCurrentAltitudeM: (alt: number) => void;
+  verifyOfflineLocation: () => Promise<void>;
+  setLocationMode: (mode: LocationMode) => void;
+  applyWatchBarometricSync: (altitudeM: number, pressureHpa: number) => void;
   refreshWeather: () => Promise<void>;
   addCheckIn: (entry: Omit<DailyCheckIn, 'id' | 'timestamp'>) => void;
   removeCheckIn: (id: string) => void;
@@ -153,6 +172,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [currentAltitudeM, setCurrentAltitudeMState] = useState<number>(
     MOUNTAINS[0].baseCampAltitudeM
   );
+  const [locationContext, setLocationContext] = useState<LocationContextSnapshot>(
+    DEFAULT_LOCATION_CONTEXT
+  );
+  const [locationChecking, setLocationChecking] = useState(false);
   const [checkIns, setCheckIns] = useState<DailyCheckIn[]>(DEFAULT_CHECKINS);
   const [chatHistory, setChatHistory] = useState<ChatMessage[]>([]);
   const [routineCheckedIds, setRoutineCheckedIds] = useState<string[]>([]);
@@ -185,7 +208,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         weather,
         latestCheckIn,
         checkIns,
-        settings.language
+        settings.language,
+        locationContext
       ),
     [
       profile,
@@ -195,6 +219,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       latestCheckIn,
       checkIns,
       settings.language,
+      locationContext,
     ]
   );
 
@@ -210,6 +235,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           if (parsed.customMountains) setCustomMountains(parsed.customMountains);
           if (typeof parsed.currentAltitudeM === 'number') {
             setCurrentAltitudeMState(parsed.currentAltitudeM);
+          }
+          if (parsed.locationContext) {
+            setLocationContext(parsed.locationContext);
           }
           if (Array.isArray(parsed.checkIns)) setCheckIns(parsed.checkIns);
           if (Array.isArray(parsed.chatHistory)) setChatHistory(parsed.chatHistory);
@@ -239,6 +267,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       selectedMountainId,
       customMountains,
       currentAltitudeM,
+      locationContext,
       checkIns,
       chatHistory,
       routineCheckedIds,
@@ -252,6 +281,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     selectedMountainId,
     customMountains,
     currentAltitudeM,
+    locationContext,
     checkIns,
     chatHistory,
     routineCheckedIds,
@@ -338,6 +368,69 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setCurrentAltitudeMState(clamped);
   };
 
+  const verifyOfflineLocation = async () => {
+    setLocationChecking(true);
+    try {
+      const snap = await verifyLocationOffline(
+        locationContext.mode === 'manual_city' ? 'auto_sensor' : locationContext.mode,
+        selectedMountain,
+        allMountains,
+        currentAltitudeM,
+        settings.language
+      );
+      setLocationContext(snap);
+      if (
+        snap.mode === 'auto_sensor' &&
+        typeof snap.resolvedAltitudeM === 'number' &&
+        snap.resolvedAltitudeM >= 2000 &&
+        (snap.verificationStatus === 'on_mountain_verified' ||
+          snap.verificationStatus === 'high_altitude_unlisted')
+      ) {
+        setCurrentAltitudeMState(snap.resolvedAltitudeM);
+      }
+    } finally {
+      setLocationChecking(false);
+    }
+  };
+
+  const setLocationMode = (mode: LocationMode) => {
+    const resolved = resolveLocationVerification({
+      mode,
+      selectedMountain,
+      allMountains,
+      currentAltitudeM,
+      gpsLatitude: mode === 'auto_sensor' ? locationContext.gpsLatitude : undefined,
+      gpsLongitude: mode === 'auto_sensor' ? locationContext.gpsLongitude : undefined,
+      gpsAltitudeM: mode === 'auto_sensor' ? locationContext.gpsAltitudeM : undefined,
+      barometricPressureHpa:
+        mode === 'auto_sensor' ? locationContext.barometricPressureHpa : undefined,
+      source: mode === 'auto_sensor' ? locationContext.source : 'manual',
+      checkedAt: locationContext.checkedAt,
+    });
+    setLocationContext(resolved);
+    if (mode === 'auto_sensor') {
+      verifyOfflineLocation();
+    }
+  };
+
+  const applyWatchBarometricSync = (altitudeM: number, pressureHpa: number) => {
+    const resolved = resolveLocationVerification({
+      mode: locationContext.mode === 'manual_city' ? 'auto_sensor' : locationContext.mode,
+      selectedMountain,
+      allMountains,
+      currentAltitudeM: altitudeM,
+      barometricPressureHpa: pressureHpa,
+      barometricAltitudeM: altitudeM,
+      source: 'watch_sync',
+      checkedAt: new Date().toISOString(),
+      note:
+        settings.language === 'tr'
+          ? 'Akıllı saat barometre/irtifa verisinden çevrimdışı güncellendi.'
+          : 'Updated offline from smartwatch barometric/altitude sync.',
+    });
+    setLocationContext(resolved);
+  };
+
   const addCheckIn = (entry: Omit<DailyCheckIn, 'id' | 'timestamp'>) => {
     const record: DailyCheckIn = {
       ...entry,
@@ -379,6 +472,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         weather,
         latestCheckIn,
         assessment,
+        locationContext,
         apiKey: settings.geminiApiKey,
         model: settings.geminiModel,
         language: settings.language,
@@ -422,6 +516,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setSelectedMountainId(MOUNTAINS[0].id);
     setCustomMountains([]);
     setCurrentAltitudeMState(MOUNTAINS[0].baseCampAltitudeM);
+    setLocationContext(DEFAULT_LOCATION_CONTEXT);
     setCheckIns(DEFAULT_CHECKINS);
     setChatHistory([]);
     setRoutineCheckedIds([]);
@@ -436,6 +531,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         selectedMountain,
         allMountains,
         currentAltitudeM,
+        locationContext,
+        locationChecking,
         weather,
         weatherLoading,
         weatherError,
@@ -454,6 +551,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         selectMountain,
         addCustomMountain,
         setCurrentAltitudeM,
+        verifyOfflineLocation,
+        setLocationMode,
+        applyWatchBarometricSync,
         refreshWeather,
         addCheckIn,
         removeCheckIn,

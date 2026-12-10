@@ -22,6 +22,7 @@ export function AiCoachScreen() {
     profile,
     selectedMountain,
     currentAltitudeM,
+    locationContext,
     weather,
     latestCheckIn,
     assessment,
@@ -124,6 +125,16 @@ export function AiCoachScreen() {
                 {latestCheckIn?.spo2Pct ?? profile.baselineSpo2} ·{' '}
                 {latestCheckIn?.heartRateBpm ?? profile.baselineRestingHr} bpm ·{' '}
                 {tr ? 'Semptom' : 'Sym'} {assessment.symptomScore}/12
+              </Text>
+              <Text style={styles.contextLine}>
+                • {tr ? 'Konum Doğrulama' : 'Location'}:{' '}
+                {t.dashboard.verificationLabels[locationContext.verificationStatus]}
+                {locationContext.resolvedAltitudeM !== undefined
+                  ? ` (~${locationContext.resolvedAltitudeM}m)`
+                  : ''}
+                {assessment.nonAltitudeFlagCount > 0
+                  ? ` · ${tr ? 'Grip/İrtifa-dışı işaret' : 'Non-alt flags'}: ${assessment.nonAltitudeFlagCount}`
+                  : ''}
               </Text>
             </View>
           )}
